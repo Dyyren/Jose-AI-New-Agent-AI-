@@ -77,8 +77,6 @@ with st.sidebar:
     st.header("📎 Lampiran & Alat")
     
     pakai_internet = st.toggle("🌐 Cari di Internet (Info Terbaru)", value=True)
-    
-    # Menggunakan key dinamis agar otomatis kosong setelah Enter
     dokumen = st.file_uploader("📄 Upload Dokumen (PDF/TXT)", type=["pdf", "txt"], key=f"dok_{k}")
     gambar = st.file_uploader("🖼️ Upload Foto (JPG/PNG)", type=["jpg", "jpeg", "png"], key=f"gbr_{k}")
     link_url = st.text_input("🔗 Tempel Link Website (opsional)", key=f"lnk_{k}")
@@ -112,6 +110,16 @@ def baca_link(url):
     except Exception as e:
         return f"Gagal membaca link secara langsung: {e}"
 
+# Fungsi mengecek apakah pesan cuma sapaan/obrolan ringan (tidak perlu browsing)
+def perlu_browsing(teks, ada_link):
+    if ada_link:
+        return True
+    kata_kunci_santai = {"halo", "hai", "hi", "hello", "p", "ping", "tes", "test", "pagi", "siang", "sore", "malam", "makasih", "thanks", "oke", "ok", "sip", "mantap"}
+    bersih = teks.lower().strip(" ?!.,")
+    if bersih in kata_kunci_santai or len(bersih.split()) <= 2:
+        return False
+    return True
+
 # Inisialisasi riwayat chat
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -122,7 +130,6 @@ for msg in st.session_state.messages:
 
 # Kotak Input Chat
 if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping..."):
-    # Tandai lampiran apa saja yang ikut dikirim di pesan ini
     label_lampiran = []
     if dokumen:
         label_lampiran.append(f"📄 `{dokumen.name}`")
@@ -142,7 +149,7 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
             st.image(gambar, width=250)
 
     with st.chat_message("assistant"):
-        with st.spinner("Sedang berpikir & mencari data..."):
+        with st.spinner("Sedang berpikir..."):
             konteks_tambahan = ""
 
             if dokumen:
@@ -153,18 +160,18 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
                 isi_web = baca_link(link_url)
                 konteks_tambahan += f"\n\n[ISI LINK {link_url}]:\n{isi_web}"
 
-            if pakai_internet and tavily_key and not gambar:
+            # Hanya cari ke internet jika memang pertanyaan informasi (bukan sapaan pendek)
+            if pakai_internet and tavily_key and not gambar and not dokumen and perlu_browsing(prompt, bool(link_url)):
                 try:
                     tavily = TavilyClient(api_key=tavily_key)
                     query_cari = f"{prompt} {link_url}".strip()
                     hasil_cari = tavily.search(query=query_cari, max_results=3)
                     info_web = "\n".join([f"- {r['title']}: {r['content'][:400]} ({r['url']})" for r in hasil_cari["results"]])
-                    konteks_tambahan += f"\n\n[HASIL PENCARIAN INTERNET TERBARU]:\n{info_web}"
+                    konteks_tambahan += f"\n\n[HASIL PENCARIAN INTERNET]:\n{info_web}"
                 except Exception:
                     pass
 
             try:
-                # JIKA ADA FOTO: Gunakan model Vision aktif terbaru Groq
                 if gambar:
                     img_bytes = gambar.getvalue()
                     b64_img = base64.b64encode(img_bytes).decode("utf-8")
@@ -185,7 +192,14 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
                     )
                 else:
                     pesan_kirim = [
-                        {"role": "system", "content": "Kamu adalah Jose AI, asisten cerdas berbahasa Indonesia. Gunakan data konteks dokumen, link, atau hasil internet yang diberikan agar jawabanmu akurat dan up-to-date."}
+                        {
+                            "role": "system",
+                            "content": (
+                                "Kamu adalah Jose AI, asisten pribadi yang santai, ramah, dan natural seperti teman ngobrol. "
+                                "Jawablah sesuai konteks: kalau pengguna hanya menyapa atau ngobrol ringan, balas singkat dan santai saja (jangan memberi penjelasan ensiklopedia). "
+                                "Gunakan data dokumen, link, atau hasil internet hanya jika benar-benar relevan dengan pertanyaan pengguna, dan jangan pernah menyebut kalimat 'dari hasil pencarian yang dilampirkan'."
+                            )
+                        }
                     ]
                     for m in st.session_state.messages[-5:-1]:
                         pesan_kirim.append({"role": m["role"], "content": m["content"][:2000]})
@@ -205,7 +219,6 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
 
     st.session_state.messages.append({"role": "assistant", "content": jawaban})
 
-    # Kosongkan draft file, foto, dan link secara otomatis jika tadi ada yang dipakai
     if dokumen or gambar or link_url:
         st.session_state.upload_key += 1
         st.rerun()
