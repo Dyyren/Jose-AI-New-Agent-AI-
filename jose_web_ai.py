@@ -66,27 +66,29 @@ if not groq_key:
 
 client = Groq(api_key=groq_key)
 
+# Key dinamis untuk me-reset draft lampiran setelah dikirim
+if "upload_key" not in st.session_state:
+    st.session_state.upload_key = 0
+
+k = st.session_state.upload_key
+
 # --- MENU SAMPING (SIDEBAR) UNTUK UPLOAD & FITUR ---
 with st.sidebar:
     st.header("📎 Lampiran & Alat")
     
-    # 1. Fitur Aktifkan Pencarian Internet
     pakai_internet = st.toggle("🌐 Cari di Internet (Info Terbaru)", value=True)
     
-    # 2. Fitur Upload Dokumen (PDF/TXT)
-    dokumen = st.file_uploader("📄 Upload Dokumen (PDF/TXT)", type=["pdf", "txt"])
-    
-    # 3. Fitur Upload Foto
-    gambar = st.file_uploader("🖼️ Upload Foto (JPG/PNG)", type=["jpg", "jpeg", "png"])
-    
-    # 4. Fitur Baca Link URL
-    link_url = st.text_input("🔗 Tempel Link Website (opsional)")
+    # Menggunakan key dinamis agar otomatis kosong setelah Enter
+    dokumen = st.file_uploader("📄 Upload Dokumen (PDF/TXT)", type=["pdf", "txt"], key=f"dok_{k}")
+    gambar = st.file_uploader("🖼️ Upload Foto (JPG/PNG)", type=["jpg", "jpeg", "png"], key=f"gbr_{k}")
+    link_url = st.text_input("🔗 Tempel Link Website (opsional)", key=f"lnk_{k}")
 
     if st.button("🗑️ Hapus Riwayat Chat"):
         st.session_state.messages = []
+        st.session_state.upload_key += 1
         st.rerun()
 
-# Fungsi pembantu membaca teks dari PDF/TXT (dibatasi 3500 karakter agar aman dari limit Groq)
+# Fungsi pembantu membaca teks dari PDF/TXT
 def baca_dokumen(file):
     if file.name.endswith(".pdf"):
         reader = pypdf.PdfReader(file)
@@ -120,9 +122,22 @@ for msg in st.session_state.messages:
 
 # Kotak Input Chat
 if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping..."):
-    st.session_state.messages.append({"role": "user", "content": prompt})
+    # Tandai lampiran apa saja yang ikut dikirim di pesan ini
+    label_lampiran = []
+    if dokumen:
+        label_lampiran.append(f"📄 `{dokumen.name}`")
+    if gambar:
+        label_lampiran.append(f"🖼️ `{gambar.name}`")
+    if link_url:
+        label_lampiran.append(f"🔗 {link_url}")
+    
+    tampilan_user = prompt
+    if label_lampiran:
+        tampilan_user = f"{prompt}\n\n*Lampiran: {' | '.join(label_lampiran)}*"
+
+    st.session_state.messages.append({"role": "user", "content": tampilan_user})
     with st.chat_message("user"):
-        st.markdown(prompt)
+        st.markdown(tampilan_user)
         if gambar:
             st.image(gambar, width=250)
 
@@ -130,17 +145,14 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
         with st.spinner("Sedang berpikir & mencari data..."):
             konteks_tambahan = ""
 
-            # Cek apakah ada dokumen diupload
             if dokumen:
                 isi_dok = baca_dokumen(dokumen)
                 konteks_tambahan += f"\n\n[ISI DOKUMEN '{dokumen.name}']:\n{isi_dok}"
 
-            # Cek apakah ada link dimasukkan
             if link_url:
                 isi_web = baca_link(link_url)
                 konteks_tambahan += f"\n\n[ISI LINK {link_url}]:\n{isi_web}"
 
-            # Cek apakah pencarian internet aktif (ikut sertakan link_url jika ada agar akurat)
             if pakai_internet and tavily_key and not gambar:
                 try:
                     tavily = TavilyClient(api_key=tavily_key)
@@ -152,7 +164,7 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
                     pass
 
             try:
-                # JIKA ADA FOTO: Gunakan model Vision Groq
+                # JIKA ADA FOTO: Gunakan model Vision aktif terbaru Groq
                 if gambar:
                     img_bytes = gambar.getvalue()
                     b64_img = base64.b64encode(img_bytes).decode("utf-8")
@@ -171,12 +183,10 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
                         model="qwen/qwen3.8-27b",
                         messages=pesan_vision
                     )
-                # JIKA TEKS / DOKUMEN / LINK / INTERNET: Gunakan model teks pintar
                 else:
                     pesan_kirim = [
                         {"role": "system", "content": "Kamu adalah Jose AI, asisten cerdas berbahasa Indonesia. Gunakan data konteks dokumen, link, atau hasil internet yang diberikan agar jawabanmu akurat dan up-to-date."}
                     ]
-                    # Batasi hanya 4 pesan terakhir agar kuota token Groq tidak kepenuhan
                     for m in st.session_state.messages[-5:-1]:
                         pesan_kirim.append({"role": m["role"], "content": m["content"][:2000]})
                     
@@ -195,7 +205,12 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
 
     st.session_state.messages.append({"role": "assistant", "content": jawaban})
 
-# --- AUTO SCROLL KE PESAN TERBARU (BARIS PALING BAWAH) ---
+    # Kosongkan draft file, foto, dan link secara otomatis jika tadi ada yang dipakai
+    if dokumen or gambar or link_url:
+        st.session_state.upload_key += 1
+        st.rerun()
+
+# --- AUTO SCROLL KE PESAN TERBARU ---
 if st.session_state.messages:
     components.html(
         """
