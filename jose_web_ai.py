@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 from groq import Groq
 import base64
 import pypdf
@@ -135,3 +136,17 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
             st.markdown(jawaban)
 
     st.session_state.messages.append({"role": "assistant", "content": jawaban})
+
+# --- AUTO SCROLL KE PESAN TERBARU (BARIS PALING BAWAH) ---
+if st.session_state.messages:
+    components.html(
+        """
+        <script>
+            var main = window.parent.document.querySelector('section.main');
+            if (main) {
+                main.scrollTo({ top: main.scrollHeight, behavior: 'smooth' });
+            }
+        </script>
+        """,
+        height=0,
+    )
