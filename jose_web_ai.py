@@ -7,8 +7,99 @@ import requests
 from bs4 import BeautifulSoup
 from tavily import TavilyClient
 
-st.set_page_config(page_title="Jose AI Pro", page_icon="🤖")
-st.title("🤖 Jose AI Assistant Pro")
+st.set_page_config(
+    page_title="Jose AI",
+    page_icon="✦",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+# --- CSS KUSTOM TEMA HITAM - ABU - ORANYE ---
+st.markdown("""
+<style>
+    /* Warna Latar Utama (Hitam) & Sidebar (Abu Gelap) */
+    .stApp {
+        background-color: #0f0f10;
+        color: #f0f0f0;
+    }
+    section[data-testid="stSidebar"] {
+        background-color: #18181a;
+        border-right: 1px solid #2b2b2e;
+    }
+    header[data-testid="stHeader"] {
+        background-color: transparent;
+    }
+    footer {visibility: hidden;}
+
+    /* Sapaan Tengah dengan Gradasi Oranye */
+    .hero-container {
+        text-align: center;
+        margin-top: 14vh;
+        margin-bottom: 3vh;
+    }
+    .hero-title {
+        font-size: 2.6rem;
+        font-weight: 700;
+        background: linear-gradient(90deg, #ff6b00, #ff9e2c, #ff5500);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        margin-bottom: 0.3rem;
+    }
+    .hero-subtitle {
+        font-size: 1.45rem;
+        color: #a0a0a5;
+        font-weight: 400;
+    }
+
+    /* Tombol Utama & Popover (Abu-abu dengan Hover & Aksen Oranye) */
+    div.stButton > button, div[data-testid="stPopover"] > button {
+        background-color: #222225 !important;
+        color: #f5f5f5 !important;
+        border: 1px solid #38383d !important;
+        border-radius: 14px !important;
+        transition: all 0.2s ease;
+    }
+    div.stButton > button:hover, div[data-testid="stPopover"] > button:hover {
+        border-color: #ff6b00 !important;
+        color: #ff8533 !important;
+        background-color: #292421 !important;
+    }
+
+    /* Kotak Input Chat Bulat (Abu Gelap + Border Fokus Oranye) */
+    div[data-testid="stChatInput"] {
+        background-color: #1a1a1d !important;
+        border: 1px solid #36363b !important;
+        border-radius: 28px !important;
+        padding: 4px 10px !important;
+    }
+    div[data-testid="stChatInput"]:focus-within {
+        border-color: #ff6b00 !important;
+        box-shadow: 0 0 8px rgba(255, 107, 0, 0.25);
+    }
+    div[data-testid="stChatInput"] textarea {
+        color: #f2f2f2 !important;
+    }
+    /* Tombol Kirim Pesan di Kotak Chat */
+    div[data-testid="stChatInput"] button {
+        color: #ff6b00 !important;
+    }
+
+    /* Aksen Toggle & Highlight Oranye */
+    div[data-baseweb="checkbox"] input:checked + div {
+        background-color: #ff6b00 !important;
+    }
+    a {
+        color: #ff8533 !important;
+    }
+
+    /* Merapikan Gelembung Chat di Tengah */
+    div[data-testid="stChatMessage"] {
+        background-color: transparent;
+        max-width: 820px;
+        margin: 0 auto;
+    }
+</style>
+""", unsafe_allow_html=True)
 
 # Ambil API Keys dari Secrets
 groq_key = st.secrets.get("GROQ_API_KEY", "")
@@ -20,34 +111,37 @@ if not groq_key:
 
 client = Groq(api_key=groq_key)
 
-# --- MENU SAMPING (SIDEBAR) UNTUK UPLOAD & FITUR ---
-with st.sidebar:
-    st.header("📎 Lampiran & Alat")
-    
-    # 1. Fitur Aktifkan Pencarian Internet
-    pakai_internet = st.toggle("🌐 Cari di Internet (Info Terbaru)", value=True)
-    
-    # 2. Fitur Upload Dokumen (PDF/TXT)
-    dokumen = st.file_uploader("📄 Upload Dokumen (PDF/TXT)", type=["pdf", "txt"])
-    
-    # 3. Fitur Upload Foto
-    gambar = st.file_uploader("🖼️ Upload Foto (JPG/PNG)", type=["jpg", "jpeg", "png"])
-    
-    # 4. Fitur Baca Link URL
-    link_url = st.text_input("🔗 Tempel Link Website (opsional)")
+if "messages" not in st.session_state:
+    st.session_state.messages = []
 
-    if st.button("🗑️ Hapus Riwayat Chat"):
+# --- SIDEBAR HITAM ABU ORANYE ---
+with st.sidebar:
+    st.markdown("### <span style='color:#ff6b00;'>✦</span> Jose AI", unsafe_allow_html=True)
+    
+    if st.button("📝  Percakapan baru", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
 
-# Fungsi pembantu membaca teks dari PDF/TXT
+    st.markdown("---")
+    st.caption("Pengaturan Asisten")
+    pakai_internet = st.toggle("🌐 Telusuri Web (Info Terbaru)", value=True)
+    mode_model = st.selectbox(
+        "Mode Kecerdasan",
+        ["Otomatis (GPT-OSS 120B)", "Cepat (GPT-OSS 20B)"],
+        index=0
+    )
+
+    st.markdown("<div style='height: 35vh;'></div>", unsafe_allow_html=True)
+    st.markdown("---")
+    st.caption("👤 Darrent Christopher Jose")
+
+# Fungsi Pembantu Dokumen & Link
 def baca_dokumen(file):
     if file.name.endswith(".pdf"):
         reader = pypdf.PdfReader(file)
         return "\n".join([page.extract_text() or "" for page in reader.pages])[:12000]
     return file.read().decode("utf-8")[:12000]
 
-# Fungsi pembantu mengambil teks dari Link Website
 def baca_link(url):
     try:
         res = requests.get(url, timeout=8, headers={"User-Agent": "Mozilla/5.0"})
@@ -58,47 +152,58 @@ def baca_link(url):
     except Exception as e:
         return f"Gagal membaca link: {e}"
 
-# Inisialisasi riwayat chat
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+# --- TAMPILAN AWAL (JIKA BELUM ADA CHAT) ---
+if len(st.session_state.messages) == 0:
+    st.markdown("""
+        <div class="hero-container">
+            <div class="hero-title">Halo, Jose</div>
+            <div class="hero-subtitle">Sebaiknya kita mulai dari mana?</div>
+        </div>
+    """, unsafe_allow_html=True)
 
+# --- TAMPILKAN RIWAYAT OBROLAN ---
 for msg in st.session_state.messages:
-    with st.chat_message(msg["role"]):
+    avatar_icon = "👤" if msg["role"] == "user" else "🔥"
+    with st.chat_message(msg["role"], avatar=avatar_icon):
         st.markdown(msg["content"])
 
-# Kotak Input Chat
-if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping..."):
+# --- MENU LAMPIRAN (+) DI DEKAT KOTAK CHAT ---
+col_kosong1, col_tengah, col_kosong2 = st.columns([1, 3, 1])
+with col_tengah:
+    with st.popover("➕  Upload file, foto, atau link"):
+        dokumen = st.file_uploader("📄 Upload file (PDF / TXT)", type=["pdf", "txt"])
+        gambar = st.file_uploader("🖼️ Upload gambar (JPG / PNG)", type=["jpg", "jpeg", "png"])
+        link_url = st.text_input("🔗 Tempel link website")
+
+# --- KOTAK INPUT CHAT ---
+prompt = st.chat_input("Minta Jose AI...")
+
+if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
+    with st.chat_message("user", avatar="👤"):
         st.markdown(prompt)
         if gambar:
-            st.image(gambar, width=250)
+            st.image(gambar, width=260)
 
-    with st.chat_message("assistant"):
-        with st.spinner("Sedang berpikir & mencari data..."):
+    with st.chat_message("assistant", avatar="🔥"):
+        with st.spinner("Sedang berpikir..."):
             konteks_tambahan = ""
 
-            # Cek apakah ada dokumen diupload
             if dokumen:
-                isi_dok = baca_dokumen(dokumen)
-                konteks_tambahan += f"\n\n[ISI DOKUMEN '{dokumen.name}']:\n{isi_dok}"
+                konteks_tambahan += f"\n\n[ISI DOKUMEN '{dokumen.name}']:\n{baca_dokumen(dokumen)}"
 
-            # Cek apakah ada link dimasukkan
             if link_url:
-                isi_web = baca_link(link_url)
-                konteks_tambahan += f"\n\n[ISI LINK {link_url}]:\n{isi_web}"
+                konteks_tambahan += f"\n\n[ISI LINK {link_url}]:\n{baca_link(link_url)}"
 
-            # Cek apakah pencarian internet aktif (dan tidak sedang kirim foto)
             if pakai_internet and tavily_key and not gambar:
                 try:
                     tavily = TavilyClient(api_key=tavily_key)
                     hasil_cari = tavily.search(query=prompt, max_results=3)
                     info_web = "\n".join([f"- {r['title']}: {r['content']} ({r['url']})" for r in hasil_cari["results"]])
-                    konteks_tambahan += f"\n\n[HASIL PENCARIAN INTERNET TERBARU]:\n{info_web}"
+                    konteks_tambahan += f"\n\n[HASIL PENCARIAN INTERNET]:\n{info_web}"
                 except Exception:
                     pass
 
-            # JIKA ADA FOTO: Gunakan model Vision Groq
             if gambar:
                 img_bytes = gambar.getvalue()
                 b64_img = base64.b64encode(img_bytes).decode("utf-8")
@@ -117,10 +222,10 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
                     model="meta-llama/llama-4-scout-17b-16e-instruct",
                     messages=pesan_vision
                 )
-            # JIKA TEKS / DOKUMEN / LINK / INTERNET: Gunakan model teks pintar
             else:
+                model_dipilih = "openai/gpt-oss-120b" if "120B" in mode_model else "openai/gpt-oss-20b"
                 pesan_kirim = [
-                    {"role": "system", "content": "Kamu adalah Jose AI, asisten cerdas berbahasa Indonesia. Gunakan data konteks dokumen, link, atau hasil internet yang diberikan agar jawabanmu akurat dan up-to-date."}
+                    {"role": "system", "content": "Kamu adalah Jose AI, asisten cerdas berbahasa Indonesia dengan gaya ramah, rapi, dan terstruktur. Gunakan konteks dokumen, link, atau hasil pencarian internet yang diberikan agar jawaban akurat."}
                 ]
                 for m in st.session_state.messages[:-1]:
                     pesan_kirim.append({"role": m["role"], "content": m["content"]})
@@ -128,7 +233,7 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
                 pesan_kirim.append({"role": "user", "content": f"{prompt}{konteks_tambahan}"})
 
                 balasan = client.chat.completions.create(
-                    model="openai/gpt-oss-120b",
+                    model=model_dipilih,
                     messages=pesan_kirim
                 )
 
@@ -137,7 +242,7 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
 
     st.session_state.messages.append({"role": "assistant", "content": jawaban})
 
-# --- AUTO SCROLL KE PESAN TERBARU (BARIS PALING BAWAH) ---
+# --- AUTO SCROLL KE BAWAH ---
 if st.session_state.messages:
     components.html(
         """
