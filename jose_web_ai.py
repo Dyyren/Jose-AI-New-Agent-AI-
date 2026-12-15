@@ -168,7 +168,7 @@ if prompt := st.chat_input("Tanya apa saja, atau bahas file/foto/link di samping
                         }
                     ]
                     balasan = client.chat.completions.create(
-                        model="meta-llama/llama-4-scout-17b-16e-instruct",
+                        model="qwen/qwen3.8-27b",
                         messages=pesan_vision
                     )
                 # JIKA TEKS / DOKUMEN / LINK / INTERNET: Gunakan model teks pintar
