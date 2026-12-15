@@ -1,2 +1,6 @@
 streamlit
 groq
+pypdf
+beautifulsoup4
+requests
+tavily-python
